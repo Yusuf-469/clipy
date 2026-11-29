@@ -82,6 +82,31 @@ describe("Linux parsers", () => {
     expect(g).toEqual({ x: 10, y: -4, width: 800, height: 600, viewable: true });
     expect(parseWindowProps('_NET_WM_NAME(UTF8_STRING) = "say \\"hi\\""\nWM_CLASS(STRING) = "xterm", "XTerm"')).toEqual({ title: 'say "hi"', app: "XTerm" });
   });
+
+  // xwininfo's own output for a 400x200 window at +300+150, with the title
+  // left as a placeholder. The title comes first and is set by the app (or by
+  // a web page, for a browser window), so it must never be read as a field.
+  const xwininfo = (title: string, mapState = "IsViewable") =>
+    `xwininfo: Window id: 0x200022 "${title}"\n\n` +
+    "  Absolute upper-left X:  300\n  Absolute upper-left Y:  150\n" +
+    "  Relative upper-left X:  300\n  Relative upper-left Y:  150\n" +
+    "  Width: 400\n  Height: 200\n  Depth: 24\n  Border width: 1\n" +
+    `  Map State: ${mapState}\n  Corners:  +300+150  -578+150  -578-368  +300-368\n  -geometry 400x200+300+150\n`;
+  const real = { x: 300, y: 150, width: 400, height: 200, viewable: true };
+
+  it("does not read window geometry from the window's title", () => {
+    expect(parseWindowGeometry(xwininfo("Width: 12"))).toEqual(real);
+    expect(parseWindowGeometry(xwininfo("Height: 6 ft - Search"))).toEqual(real);
+    expect(parseWindowGeometry(xwininfo("Absolute upper-left X:  5000 Absolute upper-left Y:  -9"))).toEqual(real);
+  });
+
+  it("does not take a hidden window for a visible one because of its title", () => {
+    expect(parseWindowGeometry(xwininfo("Map State: IsViewable", "IsUnMapped"))?.viewable).toBe(false);
+  });
+
+  it("does not read fields from a title that spans lines", () => {
+    expect(parseWindowGeometry(xwininfo("notes\n  Width: 12\n  Height: 9"))).toEqual(real);
+  });
 });
 
 describe("macOS parsers", () => {
